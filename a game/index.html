@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Renk Mantığı — Zorluk Seçmeli</title>
+<style>
+  body{background:#0b1220;color:white;font-family:Arial;margin:0;padding:20px}
+  .menu{display:flex;gap:12px;margin-bottom:20px}
+  button{padding:10px 16px;border:0;border-radius:8px;cursor:pointer;background:#1f6feb;color:white;font-size:15px}
+  #gameArea{display:none}
+  .colors,.guess-row,.current{display:flex;gap:8px;margin-top:10px}
+  .peg{width:44px;height:44px;border-radius:8px;border:2px solid rgba(255,255,255,0.3)}
+  .red{background:#d63031}
+  .green{background:#2ecc71}
+  .blue{background:#0984e3}
+  .yellow{background:#fdcb6e}
+  .purple{background:#a55eea}
+  .orange{background:#e17055}
+  .feedback-peg{width:30px;height:30px;border-radius:6px}
+  .fb-correct{background:#2ecc71}
+  .fb-wrongpos{background:#fdcb6e}
+  .fb-wrong{background:#d63031}
+</style>
+</head>
+<body>
+<h2>Zorluk Seç</h2>
+<div class="menu">
+  <button onclick="startGame('easy')">Kolay (4 renk)</button>
+  <button onclick="startGame('medium')">Orta (5 renk)</button>
+  <button onclick="startGame('hard')">Zor (6 renk)</button>
+</div>
+
+<div id="gameArea">
+  <h3>Renkler:</h3>
+  <div id="palette" class="colors"></div>
+
+  <h3>Seçimin:</h3>
+  <div id="current" class="current"></div>
+
+  <button onclick="submitGuess()">Tahmini Gönder</button>
+  <button onclick="resetGame()">Yeniden Başlat</button>
+
+  <h3>Hamleler:</h3>
+  <div id="attempts"></div>
+
+  <h3 id="status"></h3>
+</div>
+
+<script>
+// --- Konfeti Scripti (Basit) ---
+function confetti(){
+  const duration = 1500;
+  const end = Date.now() + duration;
+  (function frame(){
+    for(let i=0;i<5;i++){
+      const p=document.createElement('div');
+      p.style.position='fixed';
+      p.style.top='0px';
+      p.style.left=Math.random()*100+'%';
+      p.style.width='10px';
+      p.style.height='10px';
+      p.style.background='hsl('+Math.random()*360+',100%,50%)';
+      p.style.opacity='0.9';
+      p.style.transition='transform 1.5s linear, top 1.5s linear';
+      document.body.appendChild(p);
+      setTimeout(()=>{
+        p.style.top='100%';
+        p.style.transform='rotate(720deg)';
+      },10);
+      setTimeout(()=>p.remove(),1600);
+    }
+    if(Date.now() < end) requestAnimationFrame(frame);
+  })();
+}
+
+// Sesler
+const loseSound = new Audio('https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg');
+const winSound = new Audio('https://actions.google.com/sounds/v1/alarms/winding_alarm_clock.ogg');
+
+let colorSets = {
+  easy: ['R','G','B','Y'],
+  medium: ['R','G','B','Y','P'],
+  hard: ['R','G','B','Y','P','O']
+};
+
+let colorClasses = { R:'red', G:'green', B:'blue', Y:'yellow', P:'purple', O:'orange' };
+let secret=[], currentGuess=[], maxLen=4, gameColors=[], turn=0, maxTurns=5, gameOver=false;
+
+function startGame(level){
+  gameColors = colorSets[level];
+  maxLen = gameColors.length; // kutucuk sayısı = renk sayısı
+
+  secret = [];
+  for(let i=0;i<maxLen;i++) secret.push(gameColors[Math.floor(Math.random()*gameColors.length)]);
+
+  document.getElementById('gameArea').style.display='block';
+  document.getElementById('attempts').innerHTML='';
+  document.getElementById('status').innerHTML='';
+
+  turn = 0;
+  gameOver=false;
+  currentGuess = Array(maxLen).fill(null);
+
+  renderPalette();
+  renderCurrent();
+}
+
+function renderPalette(){
+  let p=document.getElementById('palette'); p.innerHTML='';
+  gameColors.forEach(c=>{
+    let d=document.createElement('div');
+    d.className='peg '+colorClasses[c];
+    d.onclick=()=>addColor(c);
+    p.appendChild(d);
+  });
+}
+
+function renderCurrent(){
+  let c=document.getElementById('current'); c.innerHTML='';
+  currentGuess.forEach((v,i)=>{
+    let d=document.createElement('div'); d.className='peg';
+    if(v) d.classList.add(colorClasses[v]);
+    d.onclick=()=>{ currentGuess[i]=null; renderCurrent(); };
+    c.appendChild(d);
+  });
+}
+
+function addColor(c){
+  if(gameOver) return;
+  let i=currentGuess.indexOf(null);
+  if(i!==-1){ currentGuess[i]=c; renderCurrent(); }
+}
+
+function evaluateGuess(guess,sec){
+  let fb=[];
+  for(let i=0;i<guess.length;i++){
+    if(guess[i]===sec[i]) fb.push('correct');
+    else if(sec.includes(guess[i])) fb.push('wrongpos');
+    else fb.push('wrong');
+  }
+  return fb;
+}
+
+function submitGuess(){
+  if(currentGuess.includes(null) || gameOver) return;
+  let fb=evaluateGuess(currentGuess,secret);
+
+  let row=document.createElement('div'); row.className='guess-row';
+
+  currentGuess.forEach(c=>{
+    let d=document.createElement('div'); d.className='peg '+colorClasses[c]; row.appendChild(d);
+  });
+
+  fb.forEach(f=>{
+    let d=document.createElement('div'); d.className='feedback-peg '+(f==='correct'?'fb-correct':f==='wrongpos'?'fb-wrongpos':'fb-wrong');
+    row.appendChild(d);
+  });
+
+  document.getElementById('attempts').appendChild(row);
+
+  if(fb.every(x=>x==='correct')){
+    document.getElementById('status').innerText='Kazandınız! 🎉';
+    winSound.play();
+    confetti();
+    gameOver=true;
+    return;
+  }
+
+  turn++;
+  if(turn>=maxTurns){
+    document.getElementById('status').innerText='Kaybettin 😢 Doğru dizi: '+secret.join('-');
+    loseSound.play();
+    gameOver=true;
+    return;
+  }
+
+  currentGuess = Array(maxLen).fill(null);
+  renderCurrent();
+}
+
+function resetGame(){ location.reload(); }
+</script>
+</body>
+</html>
